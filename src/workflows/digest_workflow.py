@@ -10,6 +10,7 @@ explicit, coded control flow where each node:
 The LLM does NOT control the flow — that's determined by the graph structure.
 """
 
+import logging
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, TypedDict
@@ -25,6 +26,8 @@ from src.workflows.state import (
 )
 from src.workflows.events import WorkflowEvent, create_node_event
 from src.adapters.trade_api import TradeAPIClient
+
+logger = logging.getLogger("orchestrator.workflow")
 
 
 # =============================================================================
@@ -58,6 +61,8 @@ def validate_input(state: GraphState) -> GraphState:
     ws = state["workflow_state"]
     run_id = ws.run_id
     
+    logger.info(f"[{run_id[:8]}] validate_input: Starting validation")
+    
     # Emit start event
     start_evt = create_node_event(
         run_id=run_id,
@@ -80,6 +85,7 @@ def validate_input(state: GraphState) -> GraphState:
     if errors:
         ws.status = "failed"
         ws.error_message = "; ".join(errors)
+        logger.error(f"[{run_id[:8]}] validate_input: FAILED - {errors}")
         emit_event(state, create_node_event(
             run_id=run_id,
             node_name="validate_input",
@@ -88,6 +94,7 @@ def validate_input(state: GraphState) -> GraphState:
             parent_event_id=start_evt.event_id,
         ))
     else:
+        logger.info(f"[{run_id[:8]}] validate_input: PASSED")
         emit_event(state, create_node_event(
             run_id=run_id,
             node_name="validate_input",
@@ -113,6 +120,8 @@ def fetch_trades(state: GraphState) -> GraphState:
     ws = state["workflow_state"]
     run_id = ws.run_id
     
+    logger.info(f"[{run_id[:8]}] fetch_trades: Fetching trades from {ws.input.start_date} to {ws.input.end_date}")
+    
     start_evt = create_node_event(
         run_id=run_id,
         node_name="fetch_trades",
@@ -133,6 +142,7 @@ def fetch_trades(state: GraphState) -> GraphState:
         ws.intermediate.raw_trades = trades
         
         duration_ms = int((datetime.utcnow() - start_time).total_seconds() * 1000)
+        logger.info(f"[{run_id[:8]}] fetch_trades: Fetched {len(trades)} trades in {duration_ms}ms")
         emit_event(state, create_node_event(
             run_id=run_id,
             node_name="fetch_trades",
@@ -220,30 +230,27 @@ def filter_aggregate(state: GraphState) -> GraphState:
 
 
 # =============================================================================
-# NODE: draft_digest (YOUR TURN)
+# NODE: draft_digest (LLM-POWERED)
 # =============================================================================
 #
-# This node generates the email digest content. For now, use a simple template.
-# Later this could call an LLM for more sophisticated generation.
-#
-# Requirements:
-# 1. Create a DigestOutput with subject, body_html, body_text
-# 2. Calculate trade_count and total_notional from filtered_trades
-# 3. Store it in ws.intermediate.draft_digest
-# 4. Emit node_started and node_completed events
-#
-# Hint: Look at filter_aggregate for the event pattern
+# This node generates the email digest content using an LLM.
+# Falls back to mock LLM if no API key is configured.
 
 def draft_digest(state: GraphState) -> GraphState:
     """
-    Generate the email digest content.
+    Generate the email digest content using LLM.
     
-    TODO: Implement this node.
+    Uses OpenAI if OPENAI_API_KEY is set, otherwise uses mock LLM.
+    The LLM generates a professional email digest from trade data.
     """
+    import json
+    from src.adapters.llm import get_llm_adapter
+    from src.tools.calculations import calculate_total_notional, calculate_net_notional
+    
     ws = state["workflow_state"]
     run_id = ws.run_id
     
-    # TODO: Emit node_started event
+    logger.info(f"[{run_id[:8]}] draft_digest: Starting LLM digest generation")
     
     start_evt = create_node_event(
         run_id=run_id,
@@ -254,35 +261,66 @@ def draft_digest(state: GraphState) -> GraphState:
     
     ws.current_node = "draft_digest"
     
-    # TODO: Calculate totals from filtered_trades
-    trade_count = len(ws.intermediate.filtered_trades)
-    total_notional =sum(t.notional for t in ws.intermediate.filtered_trades)
-
-    # TODO: Generate digest content (template for now)
-    # subject = f"Bond Trades Digest: {ws.input.start_date} to {ws.input.end_date}"
-    # body_text = f"..."
-    # body_html = f"<html>...</html>"
-
-    subject = f"Bond Trades Digest: {ws.input.start_date} to {ws.input.end_date}"
-    body_text = f"Trade count: {trade_count}"
-    body_html = f"<html>Trade count: {trade_count}</html>"
-    # TODO: Create DigestOutput and store in intermediate.draft_digest
-    draft_digest = DigestOutput(
+    # Calculate metrics from filtered trades
+    trades = ws.intermediate.filtered_trades
+    trade_count = len(trades)
+    total_notional = calculate_total_notional(trades)
+    net_notional = calculate_net_notional(trades)
+    
+    # Get LLM adapter (auto-selects OpenAI or mock)
+    llm = get_llm_adapter("auto")
+    logger.info(f"[{run_id[:8]}] draft_digest: Using LLM adapter: {type(llm).__name__}")
+    
+    # Generate digest using LLM
+    llm_response = llm.generate_digest(
+        trades=trades,
+        total_notional=total_notional,
+        net_notional=net_notional,
+        start_date=str(ws.input.start_date),
+        end_date=str(ws.input.end_date),
+    )
+    
+    # Parse LLM response
+    try:
+        content = json.loads(llm_response.content)
+        subject = content.get("subject", f"Bond Trades Digest: {ws.input.start_date} to {ws.input.end_date}")
+        body_text = content.get("body_text", "")
+        body_html = content.get("body_html", f"<html><body>{body_text}</body></html>")
+    except json.JSONDecodeError:
+        # Fallback if LLM doesn't return valid JSON
+        subject = f"Bond Trades Digest: {ws.input.start_date} to {ws.input.end_date}"
+        body_text = llm_response.content
+        body_html = f"<html><body>{llm_response.content}</body></html>"
+    
+    # Create digest output
+    digest = DigestOutput(
         subject=subject,
         body_text=body_text,
         body_html=body_html,
         trade_count=trade_count,
         total_notional=total_notional,
     )
-    ws.intermediate.draft_digest = draft_digest
-    # TODO: Emit node_completed event
+    ws.intermediate.draft_digest = digest
+    
+    logger.info(
+        f"[{run_id[:8]}] draft_digest: Generated digest using {llm_response.model}, "
+        f"tokens={llm_response.total_tokens}"
+    )
+    
+    # Emit completion event with LLM metadata
     emit_event(state, create_node_event(
         run_id=run_id,
         node_name="draft_digest",
         event_type="node_completed",
-        payload={"draft_digest": draft_digest.model_dump()},
+        payload={
+            "trade_count": trade_count,
+            "total_notional": str(total_notional),
+            "llm_model": llm_response.model,
+            "llm_tokens": llm_response.total_tokens,
+        },
         parent_event_id=start_evt.event_id,
     ))
+    
     ws.updated_at = datetime.utcnow()
     return state
 
@@ -362,6 +400,8 @@ def finalize(state: GraphState) -> GraphState:
     ws = state["workflow_state"]
     run_id = ws.run_id
     
+    logger.info(f"[{run_id[:8]}] finalize: Finalizing workflow")
+    
     start_evt = create_node_event(
         run_id=run_id,
         node_name="finalize",
@@ -374,9 +414,11 @@ def finalize(state: GraphState) -> GraphState:
     if ws.intermediate.validation_passed:
         ws.output = ws.intermediate.draft_digest
         ws.status = "completed"
+        logger.info(f"[{run_id[:8]}] finalize: Workflow COMPLETED successfully")
     else:
         ws.status = "failed"
         ws.error_message = "Validation failed: " + "; ".join(ws.intermediate.validation_errors)
+        logger.error(f"[{run_id[:8]}] finalize: Workflow FAILED - {ws.error_message}")
     
     emit_event(state, create_node_event(
         run_id=run_id,

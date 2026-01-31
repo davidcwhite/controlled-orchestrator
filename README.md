@@ -16,16 +16,29 @@ This is **not a chatbot**. It's a stateful workflow engine where:
 # Setup
 python -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev,all]"
 
 # Run tests
 pytest tests/ -v
 
 # Start API
 uvicorn src.api.app:app --reload
+
+# Start UI (optional)
+streamlit run ui/app.py
 ```
 
-API available at http://localhost:8000 (docs at `/docs`).
+- API available at http://localhost:8000 (docs at `/docs`)
+- UI available at http://localhost:8501
+
+### LLM Configuration
+
+Set your OpenAI API key to use GPT-4o for digest generation:
+```bash
+export OPENAI_API_KEY=sk-your-key-here
+```
+
+Without an API key, the system uses a mock LLM (great for testing).
 
 ## Architecture
 
@@ -90,11 +103,12 @@ src/
 ├── api/           # FastAPI routes and app
 ├── workflows/     # State models, events, workflow graph
 ├── tools/         # Pure calculation and validation functions
-├── adapters/      # External integrations (trade API)
+├── adapters/      # External integrations (trade API, LLM)
 ├── persistence/   # SQLite storage, event store, replay
 └── observability/ # Logging, metrics, tracing
 
-tests/             # 127 tests covering all components
+ui/                # Streamlit web interface
+tests/             # 145 tests covering all components
 docs/              # Architecture and design docs
 fixtures/          # Stable test data
 ```

@@ -10,6 +10,7 @@ Endpoints:
 - GET  /runs/{id}/events  - Get event timeline
 """
 
+import logging
 from datetime import date, datetime
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Query
@@ -20,6 +21,7 @@ from src.workflows.events import WorkflowEvent
 from src.persistence.repository import WorkflowRepository
 from src.persistence.event_store import SQLiteEventStore
 
+logger = logging.getLogger("orchestrator.api")
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
@@ -164,6 +166,11 @@ async def create_run(request: CreateRunRequest):
     """
     from src.workflows.digest_workflow import run_digest_workflow_with_approval
     
+    logger.info(
+        f"POST /runs - Creating workflow: {request.start_date} to {request.end_date}, "
+        f"require_approval={request.require_approval}"
+    )
+    
     digest_request = DigestRequest(
         start_date=request.start_date,
         end_date=request.end_date,
@@ -176,6 +183,8 @@ async def create_run(request: CreateRunRequest):
         request=digest_request,
         require_approval=request.require_approval,
     )
+    
+    logger.info(f"POST /runs - Workflow completed: run_id={state.run_id}, status={state.status}")
     
     # Persist
     repo = get_repository()
