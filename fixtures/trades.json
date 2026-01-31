@@ -1,0 +1,96 @@
+{
+  "description": "Stable fixture data for bond trades. DO NOT modify - used for deterministic replay tests.",
+  "generated_at": "2024-01-01T00:00:00Z",
+  "trades": [
+    {
+      "trade_id": "T001",
+      "trade_date": "2024-01-15",
+      "ticker": "AAPL",
+      "currency": "USD",
+      "issuer": "Apple Inc",
+      "notional": "1000000.00",
+      "side": "BUY"
+    },
+    {
+      "trade_id": "T002",
+      "trade_date": "2024-01-15",
+      "ticker": "MSFT",
+      "currency": "USD",
+      "issuer": "Microsoft Corp",
+      "notional": "2500000.00",
+      "side": "BUY"
+    },
+    {
+      "trade_id": "T003",
+      "trade_date": "2024-01-16",
+      "ticker": "AAPL",
+      "currency": "USD",
+      "issuer": "Apple Inc",
+      "notional": "500000.00",
+      "side": "SELL"
+    },
+    {
+      "trade_id": "T004",
+      "trade_date": "2024-01-17",
+      "ticker": "GOOGL",
+      "currency": "USD",
+      "issuer": "Alphabet Inc",
+      "notional": "1500000.00",
+      "side": "BUY"
+    },
+    {
+      "trade_id": "T005",
+      "trade_date": "2024-01-18",
+      "ticker": "VOD",
+      "currency": "GBP",
+      "issuer": "Vodafone Group",
+      "notional": "750000.00",
+      "side": "BUY"
+    },
+    {
+      "trade_id": "T006",
+      "trade_date": "2024-01-18",
+      "ticker": "SAP",
+      "currency": "EUR",
+      "issuer": "SAP SE",
+      "notional": "1200000.00",
+      "side": "BUY"
+    },
+    {
+      "trade_id": "T007",
+      "trade_date": "2024-01-19",
+      "ticker": "AAPL",
+      "currency": "USD",
+      "issuer": "Apple Inc",
+      "notional": "800000.00",
+      "side": "BUY"
+    },
+    {
+      "trade_id": "T008",
+      "trade_date": "2024-01-20",
+      "ticker": "MSFT",
+      "currency": "USD",
+      "issuer": "Microsoft Corp",
+      "notional": "1800000.00",
+      "side": "SELL"
+    },
+    {
+      "trade_id": "T009",
+      "trade_date": "2024-01-22",
+      "ticker": "TSLA",
+      "currency": "USD",
+      "issuer": "Tesla Inc",
+      "notional": "3000000.00",
+      "side": "BUY"
+    },
+    {
+      "trade_id": "T010",
+      "trade_date": "2024-01-25",
+      "ticker": "VOD",
+      "currency": "GBP",
+      "issuer": "Vodafone Group",
+      "notional": "500000.00",
+      "side": "SELL"
+    }
+  ]
+}

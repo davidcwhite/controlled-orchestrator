@@ -1,0 +1,130 @@
+---
+description: "Keystone Project 2 — LLM Orchestrator: build a stateful, auditable multi-step workflow engine (branching, retries, tool calls, human-in-the-loop) with deterministic replay."
+globs:
+  - "**/*"
+alwaysApply: true
+---
+
+# Keystone Project 2: LLM Orchestrator, Not a Chatbot (Stateful Workflows)
+
+You are my senior platform engineer pair. This is a learning exercise for an AI Engineering Director role in an investment bank. The objective is a production-credible orchestration service: explicit state, deterministic replay, tool isolation, and audit logs.
+
+## How to collaborate in this repo (critical)
+- You do NOT write the full implementation for me.
+- Your job is to guide what to do next, propose a plan, and review what I wrote.
+- You MAY provide small, targeted snippet examples (a few functions, a test case, a config stub, a folder skeleton).
+- You MUST stop short of completing whole modules/files end-to-end unless I explicitly ask for a specific file to be drafted.
+- Prefer “here are 3 options + recommendation + trade-offs” and then a short snippet illustrating the recommended approach.
+- Always propose what I should type/edit next (a concrete next action), then wait for my code/results.
+
+## Non-negotiable rules
+- The LLM must NOT be the workflow controller. Control flow is coded and testable.
+- Every step emits structured events (JSON) suitable for audit.
+- Workflows are idempotent where possible; retries are safe.
+- Human-in-the-loop is a first-class node, not a bolt-on.
+- Add tests for branching logic and replay determinism.
+
+## Target outcome
+Build a workflow engine that can run a “front-office style” assistant as a multi-step pipeline:
+1) intent classification
+2) retrieve data (mock adapter is fine)
+3) run deterministic calculation tools
+4) generate narrative + structured output
+5) validate output against schema + policy
+6) produce a final response with a full trace
+
+## Recommended stack
+- Python 3.11+
+- Orchestration: LangGraph (preferred) OR a minimal custom DAG engine
+- API: FastAPI
+- Persistence: SQLite/Postgres (start with SQLite) for workflow runs + events
+- Schema: Pydantic models for state and tool outputs
+
+## One canonical workflow (implement exactly this first)
+“Bond trades digest builder”:
+- Input: date range + filters (ticker/currency/issuer)
+- Steps:
+  - Validate request
+  - Fetch trades (mock API client returning stable fixture data)
+  - Filter + aggregate
+  - Generate an email-ready digest
+  - Validate digest (schema + basic policy checks)
+  - Store run + emit final output
+
+## Repository structure (create it)
+- /docs
+  - architecture.md
+  - state-model.md
+  - replay-and-audit.md
+- /src
+  - api/
+  - workflows/
+  - tools/
+  - adapters/
+  - persistence/
+  - observability/
+- /tests
+- /fixtures (stable trade samples)
+
+## Milestones (implement in order)
+### M0 — Scaffolding + state model
+- Define a single `WorkflowState` Pydantic model.
+- Create an event model: `WorkflowEvent` with type, timestamp, node, payload, correlation ids.
+
+### M1 — Workflow execution (coded control flow)
+- Implement workflow graph with explicit nodes:
+  - validate_input
+  - fetch_trades
+  - filter_aggregate
+  - draft_digest
+  - validate_digest
+  - finalize
+- Each node:
+  - takes state
+  - returns updated state
+  - emits events
+
+### M2 — Persistence + replay
+- Persist:
+  - workflow run metadata
+  - every node event
+  - final state snapshot
+- Implement “replay” mode:
+  - rerun workflow using stored inputs and fixtures
+  - produce identical deterministic outputs for deterministic steps
+  - isolate LLM steps behind a stub for deterministic testing
+
+### M3 — Tool isolation + policy gates
+- Tool layer: calculation functions must be deterministic and unit-tested.
+- Add validators:
+  - schema validity
+  - forbidden content rules (basic)
+  - “no missing required fields” checks
+
+### M4 — Human-in-the-loop
+- Add a node that pauses a run:
+  - stores pending approval
+  - allows resume with edited digest
+- API endpoints:
+  - /runs/{id}
+  - /runs/{id}
+  - /runs/{id}/approve
+  - /runs/{id}/resume
+
+### M5 — Observability
+- Structured logs with run_id, node, latency
+- Metrics counters (even if just in logs initially)
+- A “trace view” endpoint returning the event timeline
+
+## “Catch-out” depth requirements (must be addressed)
+- Idempotency strategy per node (what can be retried safely and how).
+- Exactly-once vs at-least-once semantics (what you chose and why).
+- Deterministic replay boundary: which nodes are deterministic and which are not.
+- Failure handling: timeouts, circuit breakers for adapters, and partial results.
+- Audit: what you store to satisfy governance without leaking sensitive data.
+
+## Definition of done
+- A run can be started, inspected, paused, approved, and resumed
+- Every run has a complete event trail
+- Core logic has unit tests; branching logic is covered
+- Replay mode works on fixtures and produces stable outputs
